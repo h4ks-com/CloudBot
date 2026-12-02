@@ -13,6 +13,7 @@ from markitdown import MarkItDown
 from pywikibot import input as original_pywikibot_input
 
 from cloudbot import hook
+from cloudbot.agent import backends, resolve_config_path
 from cloudbot.bot import CloudBot, bot
 from cloudbot.clients.irc import IrcClient
 from cloudbot.event import CommandEvent
