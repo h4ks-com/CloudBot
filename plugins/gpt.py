@@ -507,8 +507,8 @@ def gpredict_command(
         )
     )
     try:
-        response = get_completion(messages)
-    except requests.HTTPError as e:
+        response = agi_backend_completion(messages)
+    except (requests.HTTPError, ValueError, KeyError) as e:
         return f"Error: {e}"
 
     lines = [f"<{target_nick}> {line}" for line in response.split("\n")]
