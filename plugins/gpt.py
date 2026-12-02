@@ -427,6 +427,32 @@ def agi_paste_command(nick: str, conn: IrcClient, chan: str) -> str:
     return upload_history("", messages, f"AGI conversation in {chan}")
 
 
+def agi_backend_completion(messages: list[Message]) -> str:
+    """Run a completion on the backend .agi is currently pointed at
+    (``.agimodel set``), using the same endpoint, model and key .agi uses."""
+    backend = backends.active(bot)
+    if backend is None:
+        raise ValueError("no agent backend configured")
+    api_key = resolve_config_path(bot, backend.api_key_config_path)
+    if not api_key:
+        raise ValueError(f"agent backend '{backend.name}' missing api key")
+
+    headers = {"Content-Type": "application/json"}
+    if backend.auth_header == "x-api-key":
+        headers["X-API-Key"] = api_key
+    else:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    json_data = {
+        "model": backend.model,
+        "messages": [message.as_dict() for message in messages],
+    }
+    url = backend.base_url.rstrip("/") + "/chat/completions"
+    response = get_session().post(url, headers=headers, json=json_data)
+    response.raise_for_status()
+    return response.json()["choices"][0]["message"]["content"]
+
+
 @hook.command("gpredict", "gptpredict", "gptpred", "predict")
 def gpredict_command(
     chan: str,
