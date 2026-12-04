@@ -61,7 +61,7 @@ async def test_a_pinned_subagent_ignores_the_active_backend(ran):
     await _run(bot, {"backend": "claude", "model": "claude-haiku-5-5"})
     model = ran[0].model
     assert model.model == "claude-haiku-5-5"
-    assert str(model._client.base_url).startswith("https://anthropic.example")
+    assert model._client.base_url.host == "anthropic.example"
 
 
 @pytest.mark.asyncio

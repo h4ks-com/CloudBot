@@ -27,7 +27,7 @@ API_PRODUCT = "https://www.ows.newegg.com/Products.egg/{}"
 API_SEARCH = "https://www.ows.newegg.com/Search.egg/Advanced"
 
 NEWEGG_RE = re.compile(
-    r"(?:(?:www.newegg.com|newegg.com)/Product/Product\.aspx\?Item=)([-_a-zA-Z0-9]+)",
+    r"(?:(?:www\.)?newegg\.com/Product/Product\.aspx\?Item=)([-_a-zA-Z0-9]+)",
     re.I,
 )
 

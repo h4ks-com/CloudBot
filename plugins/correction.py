@@ -15,12 +15,14 @@ class ReplacementConfig(TypedDict):
     flags: int
 
 
+_SED_PART = r"((?:\\.|[^\\/])*)"
+_SED_PART_LAZY = r"((?:\\.|[^\\/])*?)"
+_SED_FLAGS = r"(?:/([igx]{0,4}))?"
+_SED_EXP_LAZY = rf"[sS]/{_SED_PART_LAZY}/{_SED_PART_LAZY}{_SED_FLAGS}"
 correction_re = re.compile(
-    r"^(?:[sS]/(?:((?:\\/|[^/])*?)(?<!\\)/((?:\\/|[^/])*?)(?:(?<!\\)/([igx]{,4}))?)\s*?;*?)(?:;\s*?[sS]/(?:((?:\\/|[^/])*?)(?<!\\)/((?:\\/|[^/])*?)(?:(?<!\\)/([igx]{,4}))?)\s*?;*?)*?$"
+    rf"^{_SED_EXP_LAZY}(?:\s*;+\s*{_SED_EXP_LAZY})*\s*;*$"
 )
-exp_re = re.compile(
-    r"(?:[sS]/(?:((?:\\/|[^/])*)(?<!\\)/((?:\\/|[^/])*)(?:(?<!\\)/([igx]{,4}))?))"
-)
+exp_re = re.compile(rf"[sS]/{_SED_PART}/{_SED_PART}{_SED_FLAGS}")
 unescape_re = re.compile(r"\\(.)")
 
 LAMESIZE = 15

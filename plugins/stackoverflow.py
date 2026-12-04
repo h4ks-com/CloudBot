@@ -1066,7 +1066,7 @@ def find_best_answer_in_html(text: str) -> Answer | None:
         answer_id = answer[1]
         answer_html = answer[0]
         codez_iter = re.finditer(
-            r"<pre[^>]*>[^<]*<code[^>]*>((?:\s|[^<]|<span[^>]*>[^<]+</span>)*)</code></pre>",
+            r"<pre[^>]*>[^<]*<code[^>]*>((?:[^<]|<span[^>]*>[^<]+</span>)*)</code></pre>",
             answer_html,
         )
         codez = [m.group(1) for m in codez_iter]
@@ -1074,7 +1074,7 @@ def find_best_answer_in_html(text: str) -> Answer | None:
             codez, key=lambda x: -len(x)
         ):  # more code is obviously better
             code = html.unescape(code)
-            code = re.sub(r"<[^>]+>([^<]*)<[^>]*>", "\1", code)
+            code = re.sub(r"<[^>]+>([^<]*)<[^>]*>", r"\1", code)
             try:
                 ast.parse(code)
                 return Answer(code, answer_id)

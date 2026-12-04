@@ -72,7 +72,8 @@ def search(query):
             continue
         link = parseLink(anch["href"])
         url = urlparse(link)
-        if "duckduckgo.com" in url.netloc:
+        host = url.hostname or ""
+        if host == "duckduckgo.com" or host.endswith(".duckduckgo.com"):
             continue
         results.append({"text": anch.text, "url": link})
 

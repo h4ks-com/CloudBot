@@ -10,7 +10,7 @@ from cloudbot.hook import Arg
 from cloudbot.util.http import parse_soup
 from cloudbot.util.web import get_session
 
-xkcd_re = re.compile(r"(.*:)//(www.xkcd.com|xkcd.com)(.*)", re.I)
+xkcd_re = re.compile(r"(.*:)//((?:www\.)?xkcd\.com)(.*)", re.I)
 
 XKCD_URL = URL("http://www.xkcd.com/")
 ONR_URL = URL("http://www.ohnorobot.com/")
