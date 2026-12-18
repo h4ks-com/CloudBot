@@ -349,6 +349,8 @@ async def _get_agent(url: str, key: str, kind: Kind = "video") -> Agent:
             "video-mcp returned no authoring guides"
         )
     specs = await run_in_executor(hyperframes.list_tools, url, key)
+    if not specs:
+        raise hyperframes.HyperframesError("video-mcp returned no tools")
     preamble = VOICE_PREAMBLE if kind == "voice" else PREAMBLE
     agent = Agent(
         name=f"VideoCreator-{kind}",

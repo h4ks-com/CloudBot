@@ -13,11 +13,11 @@ tools (``cloudbot/agent/tools/strudel.py``).
 from __future__ import annotations
 
 import base64
-import json
 import re
 from typing import Any
 from urllib.parse import quote
 
+from cloudbot.util.mcp import parse_mcp_body
 from cloudbot.util.web import get_session, paste
 
 STRUDEL_REPL = "https://strudel.cc"
@@ -54,20 +54,6 @@ def config_from_bot(bot: Any) -> tuple[str, str]:
 # ("event: message\ndata: {json}") or plain JSON.
 
 
-def _parse_mcp_body(text: str) -> dict[str, Any]:
-    if "data:" in text:
-        for line in text.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("data:"):
-                parsed: dict[str, Any] = json.loads(
-                    stripped[len("data:") :].strip()
-                )
-                return parsed
-        return {}
-    body: dict[str, Any] = json.loads(text)
-    return body
-
-
 def mcp_request(
     url: str, key: str, method: str, params: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -87,7 +73,9 @@ def mcp_request(
         timeout=TIMEOUT,
     )
     resp.raise_for_status()
-    data = _parse_mcp_body(resp.text)
+    data = parse_mcp_body(resp)
+    if not data:
+        raise StrudelError(f"MCP {method}: empty response")
     if "error" in data:
         err = data["error"]
         msg = err.get("message") if isinstance(err, dict) else err

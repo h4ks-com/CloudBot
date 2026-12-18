@@ -12,7 +12,7 @@ from typing import Any
 import requests
 
 from cloudbot.agent.common import run_in_executor
-from cloudbot.agent.mcp_client import extract_mcp_content, parse_sse
+from cloudbot.agent.mcp_client import extract_mcp_content, read_result
 
 logger = logging.getLogger("cloudbot")
 
@@ -176,23 +176,7 @@ async def mcp_call_raw(event, tool_name: str, args: dict) -> Any:
             timeout=30,
         )
         resp2.raise_for_status()
-        # The MCP server streams SSE with no charset, so requests defaults to
-        # ISO-8859-1 and mangles multibyte UTF-8 (box-drawing chars, accents)
-        # in .text. Pin UTF-8 so file contents round-trip intact.
-        resp2.encoding = "utf-8"
-        text = resp2.text
-
-        if "data:" in text:
-            result = parse_sse(text)
-            return result if result is not None else "(no result in SSE stream)"
-
-        data = resp2.json()
-        if isinstance(data, dict) and "error" in data:
-            err = data["error"]
-            msg = err.get("message") if isinstance(err, dict) else str(err)
-            return f"(mcp error: {msg})"
-        result = data.get("result", {}) if isinstance(data, dict) else {}
-        return result if isinstance(result, dict) else {}
+        return read_result(resp2)
     except requests.RequestException as e:
         logger.warning("github_mcp %s request failed: %s", tool_name, e)
         return f"(error calling github mcp: {e})"

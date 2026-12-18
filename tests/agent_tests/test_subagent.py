@@ -87,3 +87,27 @@ async def test_a_pinned_backend_that_does_not_exist_fails(ran):
     with pytest.raises(subagent.SubagentError, match="not configured"):
         await _run(_bot(), {"backend": "gpt9"})
     assert not ran
+
+
+def _end_with_tool_call_text(monkeypatch, tools_used):
+    async def fake_run(agent, prompt, *, hooks, **kwargs):
+        for name in tools_used:
+            await hooks.on_tool_start(None, agent, SimpleNamespace(name=name))
+        return SimpleNamespace(
+            final_output='Searching.\n\n<invoke name="video_search_youtube">'
+        )
+
+    monkeypatch.setattr("cloudbot.agent.subagent.Runner.run", fake_run)
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_only_wrote_tool_calls_as_text_fails(monkeypatch):
+    _end_with_tool_call_text(monkeypatch, [])
+    with pytest.raises(subagent.SubagentError, match="tool calls as text"):
+        await _run(_bot(), {"backend": "claude"})
+
+
+@pytest.mark.asyncio
+async def test_tool_call_text_is_cut_from_the_answer(monkeypatch):
+    _end_with_tool_call_text(monkeypatch, ["video_compose"])
+    assert await _run(_bot(), {"backend": "claude"}) == "Searching."

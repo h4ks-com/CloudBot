@@ -29,19 +29,19 @@ from plugins.agent import (
 
 class TestToolManifest:
     def test_empty_tracker(self):
-        tracker = MagicMock()
+        tracker = MagicMock(_links=set())
         tracker._results = []
-        assert _tool_manifest(tracker) == ""
+        assert _tool_manifest(tracker, "") == ""
 
     def test_single_tool(self):
-        tracker = MagicMock()
+        tracker = MagicMock(_links=set())
         tracker._results = [("web_app", "https://example.com/app.html")]
-        result = _tool_manifest(tracker)
+        result = _tool_manifest(tracker, "")
         assert "web_app" in result
         assert "https://example.com/app.html" in result
 
     def test_multiple_tools(self):
-        tracker = MagicMock()
+        tracker = MagicMock(_links=set())
         tracker._results = [
             ("web_app", "https://example.com/app.html"),
             (
@@ -49,22 +49,36 @@ class TestToolManifest:
                 "A mountain landscape with a fjord and blue sky",
             ),
         ]
-        result = _tool_manifest(tracker)
+        result = _tool_manifest(tracker, "")
         assert "web_app" in result
         assert "describe_image" in result
         assert ";" in result
 
     def test_long_result_truncated(self):
-        tracker = MagicMock()
+        tracker = MagicMock(_links=set())
         tracker._results = [("web_app", "x" * 200)]
-        result = _tool_manifest(tracker)
+        result = _tool_manifest(tracker, "")
         assert "..." in result
 
     def test_newlines_stripped(self):
-        tracker = MagicMock()
+        tracker = MagicMock(_links=set())
         tracker._results = [("some_tool", "line1\nline2\nline3")]
-        result = _tool_manifest(tracker)
+        result = _tool_manifest(tracker, "")
         assert "\n" not in result
+
+    @pytest.mark.asyncio
+    async def test_a_link_past_the_cut_stays_in_the_history(self):
+        link = "https://emerick.t3ks.com/live/YoAdpLt6byohBcDFb6Yx3A/"
+        tracker = agent_plugin._RunTracker()
+        await tracker.on_tool_end(
+            None,
+            None,
+            SimpleNamespace(name="livejam_status"),
+            f'{{"reply": "{"x" * 200}, watch it at {link}"}} https://other.example',
+        )
+        manifest = _tool_manifest(tracker, f"The UI is at **{link}**.")
+        assert link in manifest
+        assert "other.example" not in manifest
 
 
 class TestGuardPrHallucination:

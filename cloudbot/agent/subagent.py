@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -40,6 +41,8 @@ class SubagentError(Exception):
 agent_config = backends.agent_config
 
 FOLLOW_AGENT = "agent"
+
+_TOOL_CALL_TEXT_RE = re.compile(r"^\s*<(?:\w+:)?invoke name=", re.M)
 
 
 # (sid, step_type, state, tool, content) -> None. Fed by _SubagentProfiler so a
@@ -243,4 +246,11 @@ async def run_subagent(
         # renders as a bare "TimeoutError: " that tells the user nothing.
         detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
         raise SubagentError(f"{backend} failed ({detail[:160]})") from e
-    return str(result.final_output or "").strip() or "(no answer)"
+    answer = str(result.final_output or "").strip()
+    tool_call_text = _TOOL_CALL_TEXT_RE.search(answer)
+    if tool_call_text:
+        logger.warning("subagent: %s wrote tool calls as text", agent.name)
+        if not profiler.tool_count:
+            raise SubagentError("the model wrote its tool calls as text")
+        answer = answer[: tool_call_text.start()].strip()
+    return answer or "(no answer)"

@@ -441,6 +441,7 @@ _ARTIFACT_URL_RE = re.compile(
     )
 )
 _URL_TRAILERS = ".,;:!?*)]}>" + "\"'`"
+_LINK_RE = re.compile(r"https?://[^\s<>\"'\\\[\]]+")
 
 _MANIFEST_PREFIX = "[tools used:"
 # Only the harness may emit this; the model imitates it from history.
@@ -448,6 +449,10 @@ _MANIFEST_RE = re.compile(re.escape(_MANIFEST_PREFIX) + r"[^\]]*\]")
 
 # The whole answer, when a skill wants the turn to end without saying anything.
 SILENT_ANSWER = "<no-reply>"
+
+
+def _links(text: str) -> set[str]:
+    return {url.rstrip(_URL_TRAILERS) for url in _LINK_RE.findall(text)}
 
 
 def _artifact_urls(text: str) -> set[str]:
@@ -519,8 +524,12 @@ def _guard_pr_hallucination(
     return answer
 
 
-def _tool_manifest(tracker) -> str:
-    """Compact summary of tools called and their key results for history."""
+def _tool_manifest(tracker, answer: str) -> str:
+    """Compact summary of tools called and their key results for history.
+
+    The snippets are cut short, so we list the links the answer took from the
+    tools. Without them the next turn reads its own real link as an invented one.
+    """
     if not tracker._results:
         return ""
     parts = []
@@ -529,6 +538,9 @@ def _tool_manifest(tracker) -> str:
         if len(snippet) > 80:
             snippet = snippet[:77] + "..."
         parts.append(f"{name} → {snippet}")
+    links = sorted(_links(answer) & tracker._links)
+    if links:
+        parts.append(f"links the tools returned: {' '.join(links)}")
     return "; ".join(parts)
 
 
@@ -547,6 +559,7 @@ class _RunTracker(RunHooks):
         self._pr_urls: list[str] = []
         self._results: list[tuple[str, str]] = []
         self._artifact_urls: set[str] = set()
+        self._links: set[str] = set()
         # Populated by _run_agent before the run; when set, tool start/end fan out draft/bot-tools steps.
         self._wf_conn = None
         self._wf_target: str = ""
@@ -597,6 +610,7 @@ class _RunTracker(RunHooks):
         else:
             self._results.append((tool.name, result_str[:120]))
             self._artifact_urls |= _artifact_urls(result_str)
+            self._links |= _links(result_str)
             if tool.name == "open_github_pr":
                 m = _PR_URL_RE.search(result_str)
                 if m:
@@ -1538,7 +1552,7 @@ async def _run_on_backend(
         ),
     )
 
-    manifest = _tool_manifest(tracker)
+    manifest = _tool_manifest(tracker, answer)
     history.append({"role": "user", "content": _attribute(event.nick, prompt)})
     if manifest:
         history.append(

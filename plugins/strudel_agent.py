@@ -113,6 +113,8 @@ async def _get_agent(url: str, key: str) -> Agent:
     if not instructions:
         raise strudel.StrudelError("rendel compose_strudel prompt is empty")
     specs = await run_in_executor(strudel.list_tools, url, key)
+    if not specs:
+        raise strudel.StrudelError("rendel returned no tools")
     agent = Agent(
         name="StrudelComposer",
         instructions=instructions,

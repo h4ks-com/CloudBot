@@ -6,14 +6,13 @@ are read off the wire, so a server that grows a tool needs no change here.
 
 import json
 import logging
-from collections.abc import Iterator
 from dataclasses import dataclass
 
 import requests
 
-logger = logging.getLogger("cloudbot")
+from cloudbot.util.mcp import parse_mcp_body
 
-_SSE_FIELDS = ("data:", "event:", "id:", "retry:")
+logger = logging.getLogger("cloudbot")
 
 _PROTOCOL_VERSION = "2024-11-05"
 
@@ -51,63 +50,6 @@ def extract_mcp_content(result: dict) -> str:
     return f"(error: {body})" if is_err else body
 
 
-def _sse_payloads(text: str) -> Iterator[dict]:
-    """Every JSON-RPC payload in an SSE body, in order.
-
-    Servers embed literal newlines inside JSON string values, so one SSE
-    'data:' event spans many physical lines. We collect continuation lines
-    and join with the JSON newline escape so json.loads can parse.
-    """
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        if not lines[i].startswith("data:"):
-            i += 1
-            continue
-        chunk_parts = [lines[i][5:]]
-        j = i + 1
-        while j < len(lines):
-            ln = lines[j]
-            if not ln or any(ln.startswith(f) for f in _SSE_FIELDS):
-                break
-            chunk_parts.append(ln)
-            j += 1
-        chunk = "\\n".join(chunk_parts).strip()
-        i = j
-        if not chunk or chunk == "[DONE]":
-            continue
-        try:
-            parsed = json.loads(chunk)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(parsed, dict):
-            yield parsed
-
-
-def parse_sse(text: str) -> dict | None:
-    """The first JSON-RPC result dict in an SSE response body."""
-    for payload in _sse_payloads(text):
-        if "result" in payload:
-            result = payload["result"]
-            return result if isinstance(result, dict) else {}
-    return None
-
-
-def parse_sse_error(text: str) -> str | None:
-    """The first JSON-RPC error message in an SSE response body.
-
-    A server reports a bad argument or an unknown tool this way, and the model
-    can only correct itself if it is told which.
-    """
-    for payload in _sse_payloads(text):
-        if "error" in payload:
-            err = payload["error"]
-            if isinstance(err, dict):
-                return str(err.get("message") or err)
-            return str(err)
-    return None
-
-
 @dataclass(frozen=True)
 class MCPServer:
     name: str
@@ -116,25 +58,16 @@ class MCPServer:
     timeout_s: int
 
 
-def _read_result(response: requests.Response) -> dict | str:
+def read_result(response: requests.Response) -> dict | str:
     """The JSON-RPC result dict from a response body, or an '(error …)' string."""
-    # Servers stream SSE with no charset, so requests defaults to ISO-8859-1
-    # and mangles multibyte UTF-8 in .text.
-    response.encoding = "utf-8"
-    if "text/event-stream" in response.headers.get("content-type", ""):
-        text = response.text
-        result = parse_sse(text)
-        if result is not None:
-            return result
-        error = parse_sse_error(text)
-        return f"(mcp error: {error})" if error else "(no result in SSE stream)"
-
-    data = response.json()
-    if isinstance(data, dict) and "error" in data:
-        err = data["error"]
-        msg = err.get("message") if isinstance(err, dict) else str(err)
-        return f"(mcp error: {msg})"
-    result = data.get("result", {}) if isinstance(data, dict) else {}
+    message = parse_mcp_body(response)
+    if not message:
+        return "(no result in the MCP response)"
+    if "error" in message:
+        err = message["error"]
+        msg = err.get("message") if isinstance(err, dict) else None
+        return f"(mcp error: {msg or err})"
+    result = message.get("result")
     return result if isinstance(result, dict) else {}
 
 
@@ -168,7 +101,7 @@ def _handshake(server: MCPServer) -> tuple[dict | str, dict[str, str]]:
     session_id = response.headers.get("mcp-session-id", "")
     if session_id:
         headers["mcp-session-id"] = session_id
-    return _read_result(response), headers
+    return read_result(response), headers
 
 
 def rpc(server: MCPServer, method: str, params: dict) -> dict | str:
@@ -187,7 +120,7 @@ def rpc(server: MCPServer, method: str, params: dict) -> dict | str:
             timeout=server.timeout_s,
         )
         response.raise_for_status()
-        return _read_result(response)
+        return read_result(response)
     except requests.RequestException as e:
         logger.warning("mcp %s %s request failed: %s", server.name, method, e)
         return f"(error calling {server.name}: {e})"
@@ -216,7 +149,7 @@ def server_manifest(server: MCPServer) -> tuple[str, list[dict]]:
             timeout=server.timeout_s,
         )
         response.raise_for_status()
-        listed = _read_result(response)
+        listed = read_result(response)
     except requests.RequestException as e:
         logger.warning("mcp %s discovery failed: %s", server.name, e)
         return "", []

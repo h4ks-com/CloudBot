@@ -7,8 +7,6 @@ from responses import matchers
 from cloudbot.agent.mcp_client import (
     MCPServer,
     extract_mcp_content,
-    parse_sse,
-    parse_sse_error,
     server_manifest,
 )
 from cloudbot.agent.tools import mcp_servers
@@ -114,19 +112,6 @@ class TestLoadServers:
 
 
 class TestParsing:
-    def test_reads_a_result_out_of_an_sse_body(self):
-        body = 'event: message\ndata: {"result":{"tools":[]},"id":1}\n\n'
-        assert parse_sse(body) == {"tools": []}
-
-    def test_returns_none_when_the_stream_has_no_result(self):
-        assert parse_sse("event: ping\n\n") is None
-
-    def test_reads_an_error_message_out_of_an_sse_body(self):
-        body = (
-            'data: {"error":{"code":-32602,"message":"missing q"},"id":1}\n\n'
-        )
-        assert parse_sse_error(body) == "missing q"
-
     def test_extracts_text_content(self):
         result = {"content": [{"type": "text", "text": "found it"}]}
         assert extract_mcp_content(result) == "found it"

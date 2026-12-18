@@ -12,11 +12,11 @@ tool (``cloudbot/agent/tools/hyperframes.py``).
 
 from __future__ import annotations
 
-import json
 from typing import Any, Literal
 
 import requests
 
+from cloudbot.util.mcp import parse_mcp_body
 from cloudbot.util.web import get_session
 
 # Aligns with the server's Kong upstream timeout: yt-dlp downloads block until
@@ -63,18 +63,6 @@ def config_from_bot(bot: Any) -> tuple[str, str]:
 # ("event: message\ndata: {json}") or plain JSON.
 
 
-def _parse_mcp_body(text: str) -> dict[str, Any]:
-    if "data:" in text:
-        for line in text.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("data:"):
-                parsed = json.loads(stripped[len("data:") :].strip())
-                return parsed if isinstance(parsed, dict) else {}
-        return {}
-    parsed = json.loads(text)
-    return parsed if isinstance(parsed, dict) else {}
-
-
 def mcp_request(
     url: str,
     key: str,
@@ -106,7 +94,9 @@ def mcp_request(
         raise HyperframesError(
             f"HTTP {resp.status_code}: {resp.text[:200]}"
         ) from e
-    data = _parse_mcp_body(resp.text)
+    data = parse_mcp_body(resp)
+    if not data:
+        raise HyperframesError(f"MCP {method}: empty response")
     if "error" in data:
         err = data["error"]
         msg = err.get("message") if isinstance(err, dict) else err
